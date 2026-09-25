@@ -1,0 +1,150 @@
+import json
+import re
+import time
+import polars as pl
+from datetime import datetime, timedelta
+from curl_cffi import requests as cffi_requests
+
+PRICE_RANGE_URLS = [
+    "https://www.nhatot.com/mua-ban-nha-dat-tp-ho-chi-minh-gia-duoi-1-ty-sdpr1",
+    "https://www.nhatot.com/mua-ban-nha-dat-tp-ho-chi-minh-gia-tu-1-ty-den-2-ty-sdpr2",
+    "https://www.nhatot.com/mua-ban-nha-dat-tp-ho-chi-minh-gia-tu-2-ty-den-3-ty-sdpr3",
+    "https://www.nhatot.com/mua-ban-nha-dat-tp-ho-chi-minh-gia-tu-3-ty-den-5-ty-sdpr4",
+    "https://www.nhatot.com/mua-ban-nha-dat-tp-ho-chi-minh-gia-tu-5-ty-den-7-ty-sdpr5",
+    "https://www.nhatot.com/mua-ban-nha-dat-tp-ho-chi-minh-gia-tu-7-ty-den-10-ty-sdpr6",
+    "https://www.nhatot.com/mua-ban-nha-dat-tp-ho-chi-minh-gia-tu-10-ty-den-15-ty-sdpr7",
+    "https://www.nhatot.com/mua-ban-nha-dat-tp-ho-chi-minh-gia-tu-15-ty-den-20-ty-sdpr8",
+    "https://www.nhatot.com/mua-ban-nha-dat-tp-ho-chi-minh-gia-tu-20-ty-den-30-ty-sdpr9",
+    "https://www.nhatot.com/mua-ban-nha-dat-tp-ho-chi-minh?price=30000000000-",
+]
+
+PAGES_PER_RANGE = 2
+DELAY = 2.0
+
+
+def parse_relative_date(text, scraped_at):
+    if not text:
+        return scraped_at.isoformat()
+    match = re.search(r"(\d+)\s*(phút|giờ|ngày|tuần|tháng)", text)
+    if not match:
+        return scraped_at.isoformat()
+    value, unit = int(match.group(1)), match.group(2)
+    delta_map = {
+        "phút": timedelta(minutes=value), "giờ": timedelta(hours=value),
+        "ngày": timedelta(days=value), "tuần": timedelta(weeks=value),
+        "tháng": timedelta(days=value * 30),
+    }
+    return (scraped_at - delta_map[unit]).isoformat()
+
+
+def build_page_url(base_url: str, page: int) -> str:
+    if page == 1:
+        return base_url
+    separator = "&" if "?" in base_url else "?"
+    return f"{base_url}{separator}page={page}"
+
+
+def fetch_page(session, base_url: str, page: int) -> list[dict]:
+    url = build_page_url(base_url, page)
+    resp = session.get(url, timeout=15)
+    resp.raise_for_status()
+
+    match = re.search(
+        r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>',
+        resp.text,
+        re.DOTALL,
+    )
+    if not match:
+        return []
+
+    data = json.loads(match.group(1))
+    return (
+        data.get("props", {})
+        .get("pageProps", {})
+        .get("initialState", {})
+        .get("adlisting", {})
+        .get("data", {})
+        .get("ads", [])
+    )
+
+
+def extract_params_dict(params):
+    return {p["id"]: p.get("value") for p in params} if params else {}
+
+
+def crawl_all_price_ranges() -> list[dict]:
+    all_ads = []
+    session = cffi_requests.Session(impersonate="chrome120")
+
+    try:
+        session.get("https://www.nhatot.com/", timeout=15)
+        time.sleep(1.0)
+    except Exception as e:
+        print(f"⚠️ Không vào được trang chủ trước: {e}")
+
+    for idx, base_url in enumerate(PRICE_RANGE_URLS, 1):
+        print(f"\n=== Khoảng giá {idx}/{len(PRICE_RANGE_URLS)}: {base_url} ===")
+        for page in range(1, PAGES_PER_RANGE + 1):
+            try:
+                ads = fetch_page(session, base_url, page)
+            except Exception as e:
+                print(f"  ❌ Lỗi ở trang {page}: {e}")
+                break
+
+            if not ads:
+                print(f"  Dừng ở trang {page} (hết dữ liệu hoặc không parse được)")
+                break
+
+            all_ads.extend(ads)
+            print(f"  Trang {page}: +{len(ads)} tin (tổng: {len(all_ads)})")
+            time.sleep(DELAY)
+    return all_ads
+
+
+def to_dataframe(ads: list[dict]) -> pl.DataFrame:
+    scraped_at = datetime.now()
+    rows = []
+    for ad in ads:
+        params = extract_params_dict(ad.get("params", []))
+        rows.append({
+            "list_id": ad.get("list_id"),
+            "ad_id": ad.get("ad_id"),
+            "subject": ad.get("subject"),
+            "price": ad.get("price"),
+            "price_million_per_m2": ad.get("price_million_per_m2"),
+            "size": ad.get("size"),
+            "region_name": ad.get("region_name"),
+            "area_name": ad.get("area_name"),
+            "ward_name": ad.get("ward_name"),
+            "street_name": ad.get("street_name"),
+            "latitude": ad.get("latitude"),
+            "longitude": ad.get("longitude"),
+            "rooms": ad.get("rooms"),
+            "toilets": ad.get("toilets"),
+            "floors": ad.get("floors"),
+            "category_name": ad.get("category_name"),
+            "house_type": params.get("house_type"),
+            "legal_document": params.get("property_legal_document"),
+            "furnishing": params.get("furnishing_sell"),
+            "direction": params.get("direction"),
+            "raw_params_json": json.dumps(ad.get("params", []), ensure_ascii=False),
+            "account_name": ad.get("account_name"),
+            "posted_at_estimated": parse_relative_date(ad.get("date"), scraped_at),
+            "scraped_at": scraped_at.isoformat(),
+        })    
+    return pl.DataFrame(rows)
+
+
+if __name__ == "__main__":
+    ads = crawl_all_price_ranges()
+
+    if not ads:
+        print("\n❌ Không lấy được tin nào — vẫn bị chặn dù đã đổi sang curl_cffi.")
+    else:
+        df = to_dataframe(ads)
+        df = df.unique(subset=["list_id"])
+        print(f"\nTổng số tin (đã loại trùng): {len(df)}")
+        print(df.select(["price", "region_name"]).describe())
+        output_file = f"raw_listings_{datetime.now().strftime('%Y-%m-%d')}.parquet"
+        df.write_parquet(output_file)
+        print(f"Đã lưu: {output_file}")
