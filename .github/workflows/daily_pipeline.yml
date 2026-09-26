@@ -1,0 +1,37 @@
+name: Daily ELT Pipeline
+
+on:
+  schedule:
+    - cron: '0 17 * * *'  # 0h sáng giờ VN = 17h UTC hôm trước
+  workflow_dispatch:        # cho phép chạy tay để test
+
+jobs:
+  extract-and-load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30     # tránh job treo vô hạn nếu có lỗi mạng
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run extract script
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: python extract/script_extract.py
+
+      - name: Run load script
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: python load/script_load.py
