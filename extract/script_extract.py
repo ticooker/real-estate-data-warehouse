@@ -2,6 +2,8 @@ import json
 import re
 import time
 import polars as pl
+import os
+from supabase import create_client
 from datetime import datetime, timedelta
 from curl_cffi import requests as cffi_requests
 
@@ -134,6 +136,28 @@ def to_dataframe(ads: list[dict]) -> pl.DataFrame:
         })    
     return pl.DataFrame(rows)
 
+def upload_to_supabase(file_path: str, bucket_name: str = "raw-listings"):
+    """Upload file lên Supabase Storage bucket."""
+    supabase_url = os.environ.get("SUPABASE_URL")
+    supabase_key = os.environ.get("SUPABASE_SERVICE_KEY")
+
+    if not supabase_url or not supabase_key:
+        raise ValueError(
+            "Thiếu SUPABASE_URL hoặc SUPABASE_SERVICE_KEY trong biến môi trường. "
+            "Đặt bằng: $env:SUPABASE_URL='...' (PowerShell) trước khi chạy."
+        )
+
+    client = create_client(supabase_url, supabase_key)
+    file_name = os.path.basename(file_path)
+
+    with open(file_path, "rb") as f:
+        client.storage.from_(bucket_name).upload(
+            path=file_name,
+            file=f,
+            file_options={"content-type": "application/octet-stream", "upsert": "true"},
+        )
+
+    print(f"✅ Đã upload {file_name} lên bucket '{bucket_name}'")
 
 if __name__ == "__main__":
     ads = crawl_all_price_ranges()
@@ -145,6 +169,9 @@ if __name__ == "__main__":
         df = df.unique(subset=["list_id"])
         print(f"\nTổng số tin (đã loại trùng): {len(df)}")
         print(df.select(["price", "region_name"]).describe())
+
         output_file = f"raw_listings_{datetime.now().strftime('%Y-%m-%d')}.parquet"
         df.write_parquet(output_file)
         print(f"Đã lưu: {output_file}")
+
+        upload_to_supabase(output_file)
