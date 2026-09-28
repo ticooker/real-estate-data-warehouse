@@ -9,6 +9,8 @@ jobs:
   extract-and-load:
     runs-on: self-hosted
     timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
