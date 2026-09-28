@@ -3,6 +3,9 @@ import re
 import time
 import polars as pl
 import os
+import sys
+from dotenv import load_dotenv
+load_dotenv()
 from supabase import create_client
 from datetime import datetime, timedelta
 from curl_cffi import requests as cffi_requests
@@ -163,7 +166,8 @@ if __name__ == "__main__":
     ads = crawl_all_price_ranges()
 
     if not ads:
-        print("\n❌ Không lấy được tin nào — vẫn bị chặn dù đã đổi sang curl_cffi.")
+        print("\n❌ Không lấy được tin nào — bị chặn hoặc lỗi mạng.")
+        sys.exit(1)   # báo lỗi thật để workflow dừng, không chạy tiếp bước load
     else:
         df = to_dataframe(ads)
         df = df.unique(subset=["list_id"])
