@@ -43,5 +43,5 @@ jobs:
           DBT_PASSWORD: ${{ secrets.DBT_PASSWORD }}
           DBT_PROFILES_DIR: ${{ github.workspace }}/transform/real_estate_dwh
         run: |
-          dbt run
-          dbt test
+          python -m dbt run
+          python -m dbt test
