@@ -46,5 +46,6 @@ jobs:
           DBT_PASSWORD: ${{ secrets.DBT_PASSWORD }}
           DBT_PROFILES_DIR: ${{ github.workspace }}/transform/real_estate_dwh
         run: |
-          python -m dbt run
-          python -m dbt test
+          $scriptsPath = python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
+          & "$scriptsPath\dbt.exe" run
+          & "$scriptsPath\dbt.exe" test
