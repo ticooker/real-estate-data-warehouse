@@ -23,7 +23,7 @@ PRICE_RANGE_URLS = [
     "https://www.nhatot.com/mua-ban-nha-dat-tp-ho-chi-minh?price=30000000000-",
 ]
 
-PAGES_PER_RANGE = 10
+PAGES_PER_RANGE = 5
 DELAY = 2.0
 
 
