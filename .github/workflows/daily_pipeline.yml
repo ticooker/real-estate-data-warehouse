@@ -32,3 +32,16 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: python load/script_load.py
+      - name: Install dbt
+        run: pip install dbt-postgres
+
+      - name: Run dbt
+        working-directory: transform/real_estate_dwh
+        env:
+          DBT_HOST: ${{ secrets.DBT_HOST }}
+          DBT_USER: ${{ secrets.DBT_USER }}
+          DBT_PASSWORD: ${{ secrets.DBT_PASSWORD }}
+          DBT_PROFILES_DIR: ${{ github.workspace }}/transform/real_estate_dwh
+        run: |
+          dbt run
+          dbt test

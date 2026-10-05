@@ -1,0 +1,4 @@
+# packages.yml (tạo file mới trong transform/real_estate_dwh/)
+packages:
+  - package: dbt-labs/dbt_utils
+    version: [">=1.0.0", "<2.0.0"]
