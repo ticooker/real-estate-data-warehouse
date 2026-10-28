@@ -15,6 +15,6 @@ select
         'category_name',
         'legal_document',
         'furnishing'
-    ]) }} AS property_type_key
+    ]) }} AS property_type_key,
     date(posted_at_estimated) as date_key
 from {{ ref('stg_listings') }}
