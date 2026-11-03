@@ -71,7 +71,16 @@ def fetch_page(session, base_url: str, page: int) -> list[dict]:
         .get("data", {})
         .get("ads", [])
     )
-
+def fetch_page_with_retry(session, base_url: str, page: int, retries: int = 3) -> list[dict]:
+    for attempt in range(1, retries + 1):
+        try:
+            return fetch_page(session, base_url, page)
+        except Exception as e:
+            if attempt == retries:
+                raise
+            wait = attempt * 5
+            print(f"  ⚠️ Trang {page} lỗi lần {attempt}, thử lại sau {wait}s")
+            time.sleep(wait)
 
 def extract_params_dict(params):
     return {p["id"]: p.get("value") for p in params} if params else {}
@@ -91,7 +100,7 @@ def crawl_all_price_ranges() -> list[dict]:
         print(f"\n=== Khoảng giá {idx}/{len(PRICE_RANGE_URLS)}: {base_url} ===")
         for page in range(1, PAGES_PER_RANGE + 1):
             try:
-                ads = fetch_page(session, base_url, page)
+                ads = fetch_page_with_retry(session, base_url, page)
             except Exception as e:
                 print(f"  ❌ Lỗi ở trang {page}: {e}")
                 break
@@ -137,7 +146,7 @@ def to_dataframe(ads: list[dict]) -> pl.DataFrame:
             "posted_at_estimated": parse_relative_date(ad.get("date"), scraped_at),
             "scraped_at": scraped_at.isoformat(),
         })    
-    return pl.DataFrame(rows)
+    return pl.DataFrame(rows, infer_schema_length=None)
 
 def upload_to_supabase(file_path: str, bucket_name: str = "raw-listings"):
     """Upload file lên Supabase Storage bucket."""
