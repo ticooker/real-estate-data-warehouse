@@ -2,9 +2,17 @@ import os
 from dotenv import load_dotenv
 load_dotenv()
 import io
+from datetime import datetime
 import polars as pl
 from supabase import create_client
 from sqlalchemy import create_engine, text
+
+
+def get_database_url() -> str:
+    database_url = os.environ["DATABASE_URL"]
+    if database_url.startswith("postgresql://"):
+        database_url = database_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+    return database_url
 
 
 def download_latest_parquet(bucket_name: str = "raw-listings") -> pl.DataFrame:
@@ -55,15 +63,15 @@ def clean_data(df: pl.DataFrame) -> pl.DataFrame:
         f"Null scraped_at: {df['scraped_at'].null_count()}/{df.height}"
     )
 
+    if df.height == 0:
+        raise ValueError("Không còn dòng nào sau khi làm sạch, dừng để tránh ghi dữ liệu rỗng")
+
     return df
 
 
-def load_to_postgres(df: pl.DataFrame, table_name: str = "staging.listings"):
-    """Ghi DataFrame vào Postgres, upsert theo list_id và báo cáo số dòng thêm mới / cập nhật."""
-    database_url = os.environ["DATABASE_URL"]
-    if database_url.startswith("postgresql://"):
-        database_url = database_url.replace("postgresql://", "postgresql+psycopg2://", 1)
-
+def load_to_postgres(df: pl.DataFrame, table_name: str = "staging.listings") -> dict:
+    """Nạp gia tăng: chỉ thêm tin mới và cập nhật tin có thay đổi (so bằng row_hash)."""
+    database_url = get_database_url()
     engine = create_engine(database_url)
 
     # Ghi vào bảng tạm rồi upsert sang bảng chính
@@ -73,13 +81,22 @@ def load_to_postgres(df: pl.DataFrame, table_name: str = "staging.listings"):
         if_table_exists="replace",
     )
 
+    # Dấu vân tay chỉ tính trên các thuộc tính nghiệp vụ.
+    # Cố ý bỏ scraped_at và posted_at_estimated vì hai cột này đổi sau mỗi lần cào.
+    hash_sql = """
+        UPDATE listings_temp_upload
+        SET row_hash = md5(ROW(price, subject, size, rooms, toilets, floors,
+                               legal_document, furnishing, direction)::text)
+    """
+
     upsert_sql = """
-        INSERT INTO staging.listings (
+        INSERT INTO staging.listings AS s (
             list_id, ad_id, subject, price, price_million_per_m2, size,
             region_name, area_name, ward_name, street_name,
             latitude, longitude, rooms, toilets, floors,
             category_name, house_type, legal_document, furnishing, direction,
-            raw_params_json, account_name, posted_at_estimated, scraped_at
+            raw_params_json, account_name, posted_at_estimated, scraped_at,
+            row_hash, first_seen_at, updated_at
         )
         SELECT
             list_id, ad_id, subject, price, price_million_per_m2, size,
@@ -87,42 +104,98 @@ def load_to_postgres(df: pl.DataFrame, table_name: str = "staging.listings"):
             latitude, longitude, rooms, toilets, floors,
             category_name, house_type, legal_document, furnishing, direction,
             raw_params_json::jsonb, account_name,
-            posted_at_estimated::timestamp, scraped_at::timestamp
+            posted_at_estimated::timestamp, scraped_at::timestamp,
+            row_hash, now(), now()
         FROM listings_temp_upload
         ON CONFLICT (list_id) DO UPDATE SET
+            subject = EXCLUDED.subject,
             price = EXCLUDED.price,
             price_million_per_m2 = EXCLUDED.price_million_per_m2,
+            size = EXCLUDED.size,
+            rooms = EXCLUDED.rooms,
+            toilets = EXCLUDED.toilets,
+            floors = EXCLUDED.floors,
+            legal_document = EXCLUDED.legal_document,
+            furnishing = EXCLUDED.furnishing,
+            direction = EXCLUDED.direction,
             raw_params_json = EXCLUDED.raw_params_json,
             scraped_at = EXCLUDED.scraped_at,
+            row_hash = EXCLUDED.row_hash,
+            updated_at = now(),
             loaded_at = now()
+        WHERE s.row_hash IS DISTINCT FROM EXCLUDED.row_hash
         RETURNING (xmax = 0) AS inserted;
     """
 
-    with engine.connect() as conn:
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE listings_temp_upload ADD COLUMN row_hash TEXT"))
+        conn.execute(text(hash_sql))
+
         total_before = conn.execute(text("SELECT count(*) FROM staging.listings")).scalar()
 
+        # Chỉ các dòng mới hoặc có thay đổi mới được trả về (dòng không đổi bị bỏ qua)
         rows = conn.execute(text(upsert_sql)).fetchall()
         inserted = sum(1 for r in rows if r.inserted)
-        updated = len(rows) - inserted
+        changed = len(rows) - inserted
+        unchanged = len(df) - len(rows)
 
         conn.execute(text("DROP TABLE IF EXISTS listings_temp_upload;"))
-        conn.commit()
-
         total_after = conn.execute(text("SELECT count(*) FROM staging.listings")).scalar()
 
     print("=" * 50)
     print(f"Dòng gửi lên (sau làm sạch): {len(df)}")
-    print(f"  Thêm mới             : {inserted}")
-    print(f"  Cập nhật (đã tồn tại): {updated}")
+    print(f"  Thêm mới              : {inserted}")
+    print(f"  Cập nhật (có thay đổi): {changed}")
+    print(f"  Không đổi (bỏ qua)    : {unchanged}")
     print(f"Tổng dòng {table_name}: {total_before} -> {total_after}")
     print("=" * 50)
 
+    return {
+        "rows_in": len(df),
+        "rows_new": inserted,
+        "rows_changed": changed,
+        "rows_unchanged": unchanged,
+    }
+
+
+def log_run(engine, stage, status, started_at, metrics=None, error=None):
+    """Ghi một dòng nhật ký vào ops.etl_run_log."""
+    m = metrics or {}
+    finished = datetime.now()
+    with engine.begin() as conn:
+        conn.execute(text("""
+            INSERT INTO ops.etl_run_log
+              (stage, status, started_at, finished_at, duration_s,
+               rows_in, rows_new, rows_changed, rows_unchanged,
+               error_message, github_run_id)
+            VALUES (:stage, :status, :started_at, :finished_at, :duration_s,
+                    :rows_in, :rows_new, :rows_changed, :rows_unchanged,
+                    :error, :gh)
+        """), {
+            "stage": stage, "status": status,
+            "started_at": started_at, "finished_at": finished,
+            "duration_s": (finished - started_at).total_seconds(),
+            "rows_in": m.get("rows_in"), "rows_new": m.get("rows_new"),
+            "rows_changed": m.get("rows_changed"), "rows_unchanged": m.get("rows_unchanged"),
+            "error": error, "gh": os.environ.get("GITHUB_RUN_ID"),
+        })
+
 
 if __name__ == "__main__":
-    df = download_latest_parquet()
-    print(f"Đã tải {len(df)} dòng từ Storage")
+    started = datetime.now()
+    log_engine = create_engine(get_database_url())
+    try:
+        df = download_latest_parquet()
+        print(f"Đã tải {len(df)} dòng từ Storage")
 
-    df_clean = clean_data(df)
-    print(f"Sau khi làm sạch: {len(df_clean)} dòng")
+        df_clean = clean_data(df)
+        print(f"Sau khi làm sạch: {len(df_clean)} dòng")
 
-    load_to_postgres(df_clean)
+        stats = load_to_postgres(df_clean)
+        log_run(log_engine, "load", "success", started, stats)
+    except Exception as e:
+        try:
+            log_run(log_engine, "load", "failed", started, error=str(e)[:500])
+        except Exception as log_error:
+            print(f"Không ghi được nhật ký: {log_error}")
+        raise
