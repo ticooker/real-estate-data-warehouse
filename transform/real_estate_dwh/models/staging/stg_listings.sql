@@ -15,10 +15,18 @@ select
     toilets,
     floors,
     category_name,
-    house_type,
+    case house_type
+        when 'Nhà hẻm' then 'Nhà ngõ, hẻm'
+        when 'Nhà mặt tiền' then 'Nhà mặt phố, mặt tiền'
+        when 'Nhà liền kề' then 'Nhà phố liền kề'
+        when 'Biệt thự' then 'Nhà biệt thự'
+        else house_type
+    end as house_type,
     legal_document,
     furnishing,
     direction,
     posted_at_estimated,
-    scraped_at
+    scraped_at,
+    first_seen_at,
+    updated_at
 from {{ source('staging', 'listings') }}

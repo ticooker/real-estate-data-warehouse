@@ -48,5 +48,7 @@ jobs:
         run: |
           $scriptsPath = python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
           & "$scriptsPath\dbt.exe" deps
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$scriptsPath\dbt.exe" run
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$scriptsPath\dbt.exe" test

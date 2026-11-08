@@ -1,0 +1,78 @@
+version: 2
+
+models:
+  - name: dim_location
+    columns:
+      - name: location_key
+        data_tests: [unique, not_null]
+
+  - name: dim_property_type
+    columns:
+      - name: property_type_key
+        data_tests: [unique, not_null]
+      - name: house_type
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Nhà ngõ, hẻm', 'Nhà mặt phố, mặt tiền', 'Nhà phố liền kề', 'Nhà biệt thự']
+              config:
+                severity: warn
+
+  - name: dim_date
+    columns:
+      - name: date_key
+        data_tests: [unique, not_null]
+
+  - name: fact_listings
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "price > 0 and size > 0"
+    columns:
+      - name: list_id
+        data_tests: [unique, not_null]
+      - name: location_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_location')
+                field: location_key
+      - name: property_type_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_property_type')
+                field: property_type_key
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: price
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 100000000
+                max_value: 1000000000000
+              config:
+                severity: warn
+      - name: latitude
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 10.3
+                max_value: 11.2
+              config:
+                severity: warn
+      - name: longitude
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 106.3
+                max_value: 107.0
+              config:
+                severity: warn
