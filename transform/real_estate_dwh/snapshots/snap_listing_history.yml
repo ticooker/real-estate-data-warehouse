@@ -1,0 +1,8 @@
+snapshots:
+  - name: snap_listing_history
+    relation: ref('stg_listings')
+    config:
+      schema: snapshots
+      unique_key: list_id
+      strategy: timestamp
+      updated_at: updated_at
