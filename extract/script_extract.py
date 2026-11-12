@@ -7,6 +7,7 @@ import sys
 from dotenv import load_dotenv
 load_dotenv()
 from supabase import create_client
+from sqlalchemy import create_engine, text
 from datetime import datetime, timedelta
 from curl_cffi import requests as cffi_requests
 
@@ -63,14 +64,18 @@ def fetch_page(session, base_url: str, page: int) -> list[dict]:
         return []
 
     data = json.loads(match.group(1))
-    return (
-        data.get("props", {})
-        .get("pageProps", {})
-        .get("initialState", {})
-        .get("adlisting", {})
-        .get("data", {})
-        .get("ads", [])
+    props = data.get("props", {})
+    # nhatot.com đã đưa initialState từ props.pageProps lên thẳng props (quan sát 12/11/2026).
+    # Thử vị trí mới trước, rồi vị trí cũ để vẫn chạy được nếu trang trả về cấu trúc cũ.
+    candidates = (
+        props.get("initialState"),
+        props.get("pageProps", {}).get("initialState"),
     )
+    for state in candidates:
+        ads = ((state or {}).get("adlisting", {}).get("data", {}).get("ads", []))
+        if ads:
+            return ads
+    return []
 def fetch_page_with_retry(session, base_url: str, page: int, retries: int = 3) -> list[dict]:
     for attempt in range(1, retries + 1):
         try:
@@ -171,13 +176,56 @@ def upload_to_supabase(file_path: str, bucket_name: str = "raw-listings"):
 
     print(f"✅ Đã upload {file_name} lên bucket '{bucket_name}'")
 
-if __name__ == "__main__":
-    ads = crawl_all_price_ranges()
 
-    if not ads:
-        print("\n❌ Không lấy được tin nào — bị chặn hoặc lỗi mạng.")
-        sys.exit(1)   # báo lỗi thật để workflow dừng, không chạy tiếp bước load
-    else:
+def get_database_url() -> str:
+    database_url = os.environ["DATABASE_URL"]
+    if database_url.startswith("postgresql://"):
+        database_url = database_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+    return database_url
+
+
+def log_run(engine, stage, status, started_at, metrics=None, error=None):
+    """Ghi một dòng nhật ký vào ops.etl_run_log (cùng định dạng với script_load.py)."""
+    m = metrics or {}
+    finished = datetime.now()
+    with engine.begin() as conn:
+        conn.execute(text("""
+            INSERT INTO ops.etl_run_log
+              (stage, status, started_at, finished_at, duration_s,
+               rows_in, rows_new, rows_changed, rows_unchanged,
+               error_message, github_run_id)
+            VALUES (:stage, :status, :started_at, :finished_at, :duration_s,
+                    :rows_in, :rows_new, :rows_changed, :rows_unchanged,
+                    :error, :gh)
+        """), {
+            "stage": stage, "status": status,
+            "started_at": started_at, "finished_at": finished,
+            "duration_s": (finished - started_at).total_seconds(),
+            "rows_in": m.get("rows_in"), "rows_new": m.get("rows_new"),
+            "rows_changed": m.get("rows_changed"), "rows_unchanged": m.get("rows_unchanged"),
+            "error": error, "gh": os.environ.get("GITHUB_RUN_ID"),
+        })
+
+
+def safe_log(stage, status, started_at, metrics=None, error=None):
+    """Ghi log nhưng không bao giờ làm hỏng bước extract nếu việc ghi log bị lỗi."""
+    try:
+        engine = create_engine(get_database_url())
+        log_run(engine, stage, status, started_at, metrics, error)
+    except Exception as log_error:
+        print(f"Không ghi được nhật ký: {log_error}")
+
+
+if __name__ == "__main__":
+    started = datetime.now()
+    try:
+        ads = crawl_all_price_ranges()
+
+        if not ads:
+            print("\n❌ Không lấy được tin nào — bị chặn hoặc lỗi mạng.")
+            safe_log("extract", "failed", started, error="Không lấy được tin nào")
+            sys.exit(1)   # báo lỗi thật để workflow dừng, không chạy tiếp bước load
+
         df = to_dataframe(ads)
         df = df.unique(subset=["list_id"])
         print(f"\nTổng số tin (đã loại trùng): {len(df)}")
@@ -188,3 +236,7 @@ if __name__ == "__main__":
         print(f"Đã lưu: {output_file}")
 
         upload_to_supabase(output_file)
+        safe_log("extract", "success", started, {"rows_in": len(df)})
+    except Exception as e:
+        safe_log("extract", "failed", started, error=str(e)[:500])
+        raise
