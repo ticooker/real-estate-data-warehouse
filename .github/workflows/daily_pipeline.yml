@@ -45,13 +45,26 @@ jobs:
           DBT_HOST: ${{ secrets.DBT_HOST }}
           DBT_USER: ${{ secrets.DBT_USER }}
           DBT_PASSWORD: ${{ secrets.DBT_PASSWORD }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           DBT_PROFILES_DIR: ${{ github.workspace }}/transform/real_estate_dwh
         run: |
           $scriptsPath = python -c "import sysconfig; print(sysconfig.get_path('scripts'))"
+          $logScript = "${{ github.workspace }}/ops/log_dbt_results.py"
+
           & "$scriptsPath\dbt.exe" deps
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
           & "$scriptsPath\dbt.exe" run
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $rc = $LASTEXITCODE
+          python $logScript --stage dbt_run
+          if ($rc -ne 0) { exit $rc }
+
           & "$scriptsPath\dbt.exe" snapshot
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "$scriptsPath\dbt.exe" test       
+          $rc = $LASTEXITCODE
+          python $logScript --stage dbt_snapshot
+          if ($rc -ne 0) { exit $rc }
+
+          & "$scriptsPath\dbt.exe" test
+          $rc = $LASTEXITCODE
+          python $logScript --stage dbt_test
+          exit $rc
