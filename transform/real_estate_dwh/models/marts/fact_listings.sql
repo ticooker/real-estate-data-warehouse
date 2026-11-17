@@ -8,6 +8,7 @@ select
     floors,
     latitude,
     longitude,
+    scraped_at,
     {{ dbt_utils.generate_surrogate_key(['region_name', 'area_name', 'ward_name']) }} as location_key,
 
     {{ dbt_utils.generate_surrogate_key([
