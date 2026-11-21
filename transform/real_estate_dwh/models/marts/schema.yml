@@ -10,6 +10,17 @@ models:
     columns:
       - name: property_type_key
         data_tests: [unique, not_null]
+      - name: property_group
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Nhà ở', 'Chung cư', 'Đất']
+      - name: property_subtype
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
       - name: house_type
         data_tests:
           - accepted_values:
