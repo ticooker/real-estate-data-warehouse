@@ -2,6 +2,7 @@ import os
 from dotenv import load_dotenv
 load_dotenv()
 import io
+import json
 from datetime import datetime
 import polars as pl
 from supabase import create_client
@@ -39,6 +40,12 @@ def clean_data(df: pl.DataFrame) -> pl.DataFrame:
     """Làm sạch dữ liệu trước khi nạp vào Postgres (có log từng bước)."""
     print(f"[1] Dòng thô: {df.height}")
 
+    # Tương thích ngược: file Parquet cũ (trước khi mở rộng nhóm) chưa có 2 cột này
+    if "property_group" not in df.columns:
+        df = df.with_columns(pl.lit("Nhà ở").alias("property_group"))
+    if "property_subtype" not in df.columns:
+        df = df.with_columns(pl.col("house_type").alias("property_subtype"))
+
     # Bỏ trùng list_id, giữ bản xuất hiện sau cùng
     df = df.unique(subset=["list_id"], keep="last", maintain_order=True)
     print(f"[2] Sau khi bỏ trùng list_id: {df.height}")
@@ -49,6 +56,11 @@ def clean_data(df: pl.DataFrame) -> pl.DataFrame:
         (pl.col("size").is_not_null()) & (pl.col("size") > 0)
     )
     print(f"[3] Sau khi lọc price/size hợp lệ: {df.height}")
+    rows_by_group = {
+        r["property_group"]: r["n"]
+        for r in df.group_by("property_group").agg(pl.len().alias("n")).to_dicts()
+    }
+    print(f"    Theo nhóm: {rows_by_group}")
 
     # Chuyển chuỗi thời gian sang datetime (nếu cột đã là datetime thì giữ nguyên)
     def to_dt(col: str) -> pl.Expr:
@@ -67,6 +79,23 @@ def clean_data(df: pl.DataFrame) -> pl.DataFrame:
         raise ValueError("Không còn dòng nào sau khi làm sạch, dừng để tránh ghi dữ liệu rỗng")
 
     return df
+
+
+def summarize_by_group(rows_in_by_group: dict, returned_rows) -> dict:
+    """Tính số dòng mới / đổi / không đổi theo từng nhóm.
+
+    `returned_rows`: các dòng RETURNING của câu upsert (chỉ gồm dòng mới hoặc có thay đổi),
+    mỗi dòng có thuộc tính `inserted` và `grp`.
+    """
+    result = {}
+    for group, n_in in rows_in_by_group.items():
+        g_new = sum(1 for r in returned_rows if r.grp == group and r.inserted)
+        g_changed = sum(1 for r in returned_rows if r.grp == group and not r.inserted)
+        result[group] = {
+            "rows_in": n_in, "new": g_new, "changed": g_changed,
+            "unchanged": n_in - g_new - g_changed,
+        }
+    return result
 
 
 def load_to_postgres(df: pl.DataFrame, table_name: str = "staging.listings") -> dict:
@@ -95,6 +124,7 @@ def load_to_postgres(df: pl.DataFrame, table_name: str = "staging.listings") -> 
             region_name, area_name, ward_name, street_name,
             latitude, longitude, rooms, toilets, floors,
             category_name, house_type, legal_document, furnishing, direction,
+            property_group, property_subtype,
             raw_params_json, account_name, posted_at_estimated, scraped_at,
             row_hash, first_seen_at, updated_at
         )
@@ -103,6 +133,7 @@ def load_to_postgres(df: pl.DataFrame, table_name: str = "staging.listings") -> 
             region_name, area_name, ward_name, street_name,
             latitude, longitude, rooms, toilets, floors,
             category_name, house_type, legal_document, furnishing, direction,
+            property_group, property_subtype,
             raw_params_json::jsonb, account_name,
             posted_at_estimated::timestamp, scraped_at::timestamp,
             row_hash, now(), now()
@@ -124,7 +155,7 @@ def load_to_postgres(df: pl.DataFrame, table_name: str = "staging.listings") -> 
             updated_at = now(),
             loaded_at = now()
         WHERE s.row_hash IS DISTINCT FROM EXCLUDED.row_hash
-        RETURNING (xmax = 0) AS inserted;
+        RETURNING (xmax = 0) AS inserted, s.property_group AS grp;
     """
 
     with engine.begin() as conn:
@@ -138,6 +169,11 @@ def load_to_postgres(df: pl.DataFrame, table_name: str = "staging.listings") -> 
         inserted = sum(1 for r in rows if r.inserted)
         changed = len(rows) - inserted
         unchanged = len(df) - len(rows)
+        rows_in_by_group = {
+            r["property_group"]: r["n"]
+            for r in df.group_by("property_group").agg(pl.len().alias("n")).to_dicts()
+        }
+        by_group = summarize_by_group(rows_in_by_group, rows)
 
         conn.execute(text("DROP TABLE IF EXISTS listings_temp_upload;"))
         total_after = conn.execute(text("SELECT count(*) FROM staging.listings")).scalar()
@@ -147,6 +183,8 @@ def load_to_postgres(df: pl.DataFrame, table_name: str = "staging.listings") -> 
     print(f"  Thêm mới              : {inserted}")
     print(f"  Cập nhật (có thay đổi): {changed}")
     print(f"  Không đổi (bỏ qua)    : {unchanged}")
+    for group, g in by_group.items():
+        print(f"  [{group}] gửi {g['rows_in']} | mới {g['new']} | đổi {g['changed']} | không đổi {g['unchanged']}")
     print(f"Tổng dòng {table_name}: {total_before} -> {total_after}")
     print("=" * 50)
 
@@ -155,11 +193,12 @@ def load_to_postgres(df: pl.DataFrame, table_name: str = "staging.listings") -> 
         "rows_new": inserted,
         "rows_changed": changed,
         "rows_unchanged": unchanged,
+        "details": {"by_group": by_group},
     }
 
 
-def log_run(engine, stage, status, started_at, metrics=None, error=None):
-    """Ghi một dòng nhật ký vào ops.etl_run_log."""
+def log_run(engine, stage, status, started_at, metrics=None, error=None, details=None):
+    """Ghi một dòng nhật ký vào ops.etl_run_log. `details` (dict) lưu vào cột jsonb `details`."""
     m = metrics or {}
     finished = datetime.now()
     with engine.begin() as conn:
@@ -167,10 +206,10 @@ def log_run(engine, stage, status, started_at, metrics=None, error=None):
             INSERT INTO ops.etl_run_log
               (stage, status, started_at, finished_at, duration_s,
                rows_in, rows_new, rows_changed, rows_unchanged,
-               error_message, github_run_id)
+               error_message, github_run_id, details)
             VALUES (:stage, :status, :started_at, :finished_at, :duration_s,
                     :rows_in, :rows_new, :rows_changed, :rows_unchanged,
-                    :error, :gh)
+                    :error, :gh, CAST(:details AS jsonb))
         """), {
             "stage": stage, "status": status,
             "started_at": started_at, "finished_at": finished,
@@ -178,6 +217,7 @@ def log_run(engine, stage, status, started_at, metrics=None, error=None):
             "rows_in": m.get("rows_in"), "rows_new": m.get("rows_new"),
             "rows_changed": m.get("rows_changed"), "rows_unchanged": m.get("rows_unchanged"),
             "error": error, "gh": os.environ.get("GITHUB_RUN_ID"),
+            "details": json.dumps(details, ensure_ascii=False) if details else None,
         })
 
 
@@ -192,7 +232,7 @@ if __name__ == "__main__":
         print(f"Sau khi làm sạch: {len(df_clean)} dòng")
 
         stats = load_to_postgres(df_clean)
-        log_run(log_engine, "load", "success", started, stats)
+        log_run(log_engine, "load", "success", started, stats, details=stats.get("details"))
     except Exception as e:
         try:
             log_run(log_engine, "load", "failed", started, error=str(e)[:500])

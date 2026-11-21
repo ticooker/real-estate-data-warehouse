@@ -11,6 +11,11 @@ from sqlalchemy import create_engine, text
 from datetime import datetime, timedelta
 from curl_cffi import requests as cffi_requests
 
+# ---------------------------------------------------------------------------
+# Cấu hình nguồn cào theo nhóm bất động sản
+# ---------------------------------------------------------------------------
+
+# Nhóm "Nhà ở": giữ nguyên 10 URL cũ.
 PRICE_RANGE_URLS = [
     "https://www.nhatot.com/mua-ban-nha-dat-tp-ho-chi-minh-gia-duoi-1-ty-sdpr1",
     "https://www.nhatot.com/mua-ban-nha-dat-tp-ho-chi-minh-gia-tu-1-ty-den-2-ty-sdpr2",
@@ -23,6 +28,46 @@ PRICE_RANGE_URLS = [
     "https://www.nhatot.com/mua-ban-nha-dat-tp-ho-chi-minh-gia-tu-20-ty-den-30-ty-sdpr9",
     "https://www.nhatot.com/mua-ban-nha-dat-tp-ho-chi-minh?price=30000000000-",
 ]
+
+# Nhóm "Chung cư" và "Đất": URL bộ lọc giá chính thức của nhatot.com.
+# Mã sdprN khác nhau giữa các danh mục (ví dụ sdpr2 = 1-2 tỷ ở Nhà ở nhưng
+# = 500 triệu-1 tỷ ở Đất), nên KHÔNG dùng chung số với Nhà ở.
+CHUNG_CU_URLS = [
+    "https://www.nhatot.com/mua-ban-can-ho-chung-cu-tp-ho-chi-minh-gia-duoi-1-ty-sdpr1",
+    "https://www.nhatot.com/mua-ban-can-ho-chung-cu-tp-ho-chi-minh-gia-tu-1-ty-den-2-ty-sdpr2",
+    "https://www.nhatot.com/mua-ban-can-ho-chung-cu-tp-ho-chi-minh-gia-tu-2-ty-den-3-ty-sdpr3",
+    "https://www.nhatot.com/mua-ban-can-ho-chung-cu-tp-ho-chi-minh-gia-tu-3-ty-den-5-ty-sdpr4",
+    "https://www.nhatot.com/mua-ban-can-ho-chung-cu-tp-ho-chi-minh-gia-tu-5-ty-den-7-ty-sdpr5",
+    "https://www.nhatot.com/mua-ban-can-ho-chung-cu-tp-ho-chi-minh-gia-tu-7-ty-den-10-ty-sdpr6",
+    "https://www.nhatot.com/mua-ban-can-ho-chung-cu-tp-ho-chi-minh?price=10000000000-",
+]
+
+DAT_URLS = [
+    "https://www.nhatot.com/mua-ban-dat-tp-ho-chi-minh-gia-duoi-500-trieu-sdpr1",
+    "https://www.nhatot.com/mua-ban-dat-tp-ho-chi-minh-gia-tu-500-trieu-den-1-ty-sdpr2",
+    "https://www.nhatot.com/mua-ban-dat-tp-ho-chi-minh-gia-tu-1-ty-den-2-ty-sdpr3",
+    "https://www.nhatot.com/mua-ban-dat-tp-ho-chi-minh-gia-tu-2-ty-den-3-ty-sdpr4",
+    "https://www.nhatot.com/mua-ban-dat-tp-ho-chi-minh-gia-tu-3-ty-den-5-ty-sdpr5",
+    "https://www.nhatot.com/mua-ban-dat-tp-ho-chi-minh-gia-tu-5-ty-den-7-ty-sdpr6",
+    "https://www.nhatot.com/mua-ban-dat-tp-ho-chi-minh-gia-tu-7-ty-den-10-ty-sdpr7",
+    "https://www.nhatot.com/mua-ban-dat-tp-ho-chi-minh?price=10000000000-",
+]
+
+# Thứ tự cào: lần lượt từng nhóm, trong nhóm lần lượt từng khoảng giá.
+SOURCES = {
+    "Nhà ở": PRICE_RANGE_URLS,
+    "Chung cư": CHUNG_CU_URLS,
+    "Đất": DAT_URLS,
+}
+
+# Tên tham số (params[].id) chứa loại hình chi tiết của từng nhóm -> cột property_subtype.
+# CHƯA XÁC MINH với "Chung cư" và "Đất": chạy extract/check_params.py để xem id thật
+# trước khi dùng cho dữ liệu chính thức.
+SUBTYPE_PARAM = {
+    "Nhà ở": "house_type",
+    "Chung cư": "apartment_type",
+    "Đất": "land_type",
+}
 
 PAGES_PER_RANGE = 5
 DELAY = 2.0
@@ -91,8 +136,14 @@ def extract_params_dict(params):
     return {p["id"]: p.get("value") for p in params} if params else {}
 
 
-def crawl_all_price_ranges() -> list[dict]:
+def crawl_all_price_ranges() -> tuple[list[dict], dict]:
+    """Cào lần lượt từng nhóm và từng khoảng giá.
+
+    Trả về (danh sách tin, thống kê theo nhóm). Mỗi tin được gắn khóa tạm
+    `_property_group` để to_dataframe biết tin thuộc nhóm nào.
+    """
     all_ads = []
+    stats = {}
     session = cffi_requests.Session(impersonate="chrome120")
 
     try:
@@ -101,23 +152,34 @@ def crawl_all_price_ranges() -> list[dict]:
     except Exception as e:
         print(f"⚠️ Không vào được trang chủ trước: {e}")
 
-    for idx, base_url in enumerate(PRICE_RANGE_URLS, 1):
-        print(f"\n=== Khoảng giá {idx}/{len(PRICE_RANGE_URLS)}: {base_url} ===")
-        for page in range(1, PAGES_PER_RANGE + 1):
-            try:
-                ads = fetch_page_with_retry(session, base_url, page)
-            except Exception as e:
-                print(f"  ❌ Lỗi ở trang {page}: {e}")
-                break
+    for group, urls in SOURCES.items():
+        g = {"ranges": len(urls), "ads_fetched": 0, "ranges_with_error": 0}
+        stats[group] = g
 
-            if not ads:
-                print(f"  Dừng ở trang {page} (hết dữ liệu hoặc không parse được)")
-                break
+        for idx, base_url in enumerate(urls, 1):
+            print(f"\n=== [{group}] Khoảng giá {idx}/{len(urls)}: {base_url} ===")
+            for page in range(1, PAGES_PER_RANGE + 1):
+                try:
+                    ads = fetch_page_with_retry(session, base_url, page)
+                except Exception as e:
+                    print(f"  ❌ Lỗi ở trang {page}: {e}")
+                    g["ranges_with_error"] += 1
+                    break
 
-            all_ads.extend(ads)
-            print(f"  Trang {page}: +{len(ads)} tin (tổng: {len(all_ads)})")
-            time.sleep(DELAY)
-    return all_ads
+                if not ads:
+                    print(f"  Dừng ở trang {page} (hết dữ liệu hoặc không parse được)")
+                    break
+
+                for ad in ads:
+                    ad["_property_group"] = group
+                all_ads.extend(ads)
+                g["ads_fetched"] += len(ads)
+                print(f"  Trang {page}: +{len(ads)} tin (tổng: {len(all_ads)})")
+                time.sleep(DELAY)
+
+        if g["ads_fetched"] == 0:
+            print(f"⚠️ Nhóm '{group}' không lấy được tin nào")
+    return all_ads, stats
 
 
 def to_dataframe(ads: list[dict]) -> pl.DataFrame:
@@ -125,6 +187,7 @@ def to_dataframe(ads: list[dict]) -> pl.DataFrame:
     rows = []
     for ad in ads:
         params = extract_params_dict(ad.get("params", []))
+        group = ad.get("_property_group")
         rows.append({
             "list_id": ad.get("list_id"),
             "ad_id": ad.get("ad_id"),
@@ -146,6 +209,8 @@ def to_dataframe(ads: list[dict]) -> pl.DataFrame:
             "legal_document": params.get("property_legal_document"),
             "furnishing": params.get("furnishing_sell"),
             "direction": params.get("direction"),
+            "property_group": group,
+            "property_subtype": params.get(SUBTYPE_PARAM.get(group)),
             "raw_params_json": json.dumps(ad.get("params", []), ensure_ascii=False),
             "account_name": ad.get("account_name"),
             "posted_at_estimated": parse_relative_date(ad.get("date"), scraped_at),
@@ -184,8 +249,11 @@ def get_database_url() -> str:
     return database_url
 
 
-def log_run(engine, stage, status, started_at, metrics=None, error=None):
-    """Ghi một dòng nhật ký vào ops.etl_run_log (cùng định dạng với script_load.py)."""
+def log_run(engine, stage, status, started_at, metrics=None, error=None, details=None):
+    """Ghi một dòng nhật ký vào ops.etl_run_log (cùng định dạng với script_load.py).
+
+    `details` (dict, tùy chọn) được lưu vào cột jsonb `details`.
+    """
     m = metrics or {}
     finished = datetime.now()
     with engine.begin() as conn:
@@ -193,10 +261,10 @@ def log_run(engine, stage, status, started_at, metrics=None, error=None):
             INSERT INTO ops.etl_run_log
               (stage, status, started_at, finished_at, duration_s,
                rows_in, rows_new, rows_changed, rows_unchanged,
-               error_message, github_run_id)
+               error_message, github_run_id, details)
             VALUES (:stage, :status, :started_at, :finished_at, :duration_s,
                     :rows_in, :rows_new, :rows_changed, :rows_unchanged,
-                    :error, :gh)
+                    :error, :gh, CAST(:details AS jsonb))
         """), {
             "stage": stage, "status": status,
             "started_at": started_at, "finished_at": finished,
@@ -204,14 +272,15 @@ def log_run(engine, stage, status, started_at, metrics=None, error=None):
             "rows_in": m.get("rows_in"), "rows_new": m.get("rows_new"),
             "rows_changed": m.get("rows_changed"), "rows_unchanged": m.get("rows_unchanged"),
             "error": error, "gh": os.environ.get("GITHUB_RUN_ID"),
+            "details": json.dumps(details, ensure_ascii=False) if details else None,
         })
 
 
-def safe_log(stage, status, started_at, metrics=None, error=None):
+def safe_log(stage, status, started_at, metrics=None, error=None, details=None):
     """Ghi log nhưng không bao giờ làm hỏng bước extract nếu việc ghi log bị lỗi."""
     try:
         engine = create_engine(get_database_url())
-        log_run(engine, stage, status, started_at, metrics, error)
+        log_run(engine, stage, status, started_at, metrics, error, details)
     except Exception as log_error:
         print(f"Không ghi được nhật ký: {log_error}")
 
@@ -219,16 +288,22 @@ def safe_log(stage, status, started_at, metrics=None, error=None):
 if __name__ == "__main__":
     started = datetime.now()
     try:
-        ads = crawl_all_price_ranges()
+        ads, crawl_stats = crawl_all_price_ranges()
 
         if not ads:
             print("\n❌ Không lấy được tin nào — bị chặn hoặc lỗi mạng.")
-            safe_log("extract", "failed", started, error="Không lấy được tin nào")
+            safe_log("extract", "failed", started, error="Không lấy được tin nào",
+                     details={"crawl": crawl_stats})
             sys.exit(1)   # báo lỗi thật để workflow dừng, không chạy tiếp bước load
 
         df = to_dataframe(ads)
         df = df.unique(subset=["list_id"])
         print(f"\nTổng số tin (đã loại trùng): {len(df)}")
+        rows_by_group = {
+            r["property_group"]: r["n"]
+            for r in df.group_by("property_group").agg(pl.len().alias("n")).to_dicts()
+        }
+        print(f"Số tin theo nhóm (đã loại trùng): {rows_by_group}")
         print(df.select(["price", "region_name"]).describe())
 
         output_file = f"raw_listings_{datetime.now().strftime('%Y-%m-%d')}.parquet"
@@ -236,7 +311,8 @@ if __name__ == "__main__":
         print(f"Đã lưu: {output_file}")
 
         upload_to_supabase(output_file)
-        safe_log("extract", "success", started, {"rows_in": len(df)})
+        safe_log("extract", "success", started, {"rows_in": len(df)},
+                 details={"crawl": crawl_stats, "rows_after_dedupe": rows_by_group})
     except Exception as e:
         safe_log("extract", "failed", started, error=str(e)[:500])
         raise
