@@ -1,0 +1,64 @@
+property_type_key,property_group,property_subtype,house_type,category_name,legal_document,furnishing
+e48380b9e183dde3dcb543325de819de,Đất,Đất nông nghiệp,null,Đất,Sổ chung,null
+f837726dda440622ef1bdda48e875190,Chung cư,Chung cư,null,Căn hộ/Chung cư,Đang chờ sổ,Nội thất đầy đủ
+814066afd9b860656d8de83d50f8e74c,Chung cư,Officetel,null,Căn hộ/Chung cư,HĐ đặt cọc,Hoàn thiện cơ bản
+f3e5920ec5f475daaadbb32476ce5784,Đất,Đất thổ cư,null,Đất,Đã có sổ,null
+6602c7cd45a078bfe0a7b3d1c1f8bbcd,Chung cư,Duplex,null,Căn hộ/Chung cư,Sổ hồng riêng,Hoàn thiện cơ bản
+ecf9313fcde83c940ed825901dd45252,Nhà ở,"Nhà ngõ, hẻm","Nhà ngõ, hẻm",Nhà ở,Sổ chung,null
+714fdbe10f3da72cff3cea2e7e51c85a,Nhà ở,Nhà biệt thự,Nhà biệt thự,Nhà ở,Đã có sổ,Nội thất đầy đủ
+9c35593aec44f7a287b08cbeaf713ef5,Đất,Đất thổ cư,null,Đất,null,null
+4a150f4690097df964072ec4dc54513d,Chung cư,Duplex,null,Căn hộ/Chung cư,null,Nội thất đầy đủ
+06b7e59401e5b415a627e70359ea6022,Chung cư,Officetel,null,Căn hộ/Chung cư,HĐ mua bán,null
+d06b959adcfdc9117c72fad1a0d35eaf,Chung cư,Duplex,null,Căn hộ/Chung cư,Sổ hồng riêng,Nội thất cao cấp
+35bb673d3b0935e0dd4199a0ae11efa2,Chung cư,Chung cư,null,Căn hộ/Chung cư,Đang chờ sổ,Hoàn thiện cơ bản
+634518fba3395880f6a83e3f6fa34ae7,Chung cư,Chung cư,null,Căn hộ/Chung cư,HĐ mua bán,Hoàn thiện cơ bản
+6eb498d8d6cbc761672ad4f6994fe7ae,Nhà ở,Nhà biệt thự,Nhà biệt thự,Nhà ở,null,Nội thất đầy đủ
+26b0515e41bcb1249273fc803035207d,Chung cư,Nhà ở xã hội,null,Căn hộ/Chung cư,HĐ mua bán,Nội thất đầy đủ
+af07ef0a99ada5b828bdee32f1c8e1f1,Nhà ở,"Nhà mặt phố, mặt tiền","Nhà mặt phố, mặt tiền",Nhà ở,Đã có sổ,Nội thất đầy đủ
+e98d6459a959bc83c4d87083269a9ce8,Nhà ở,"Nhà mặt phố, mặt tiền","Nhà mặt phố, mặt tiền",Nhà ở,Sổ chung,null
+d8dfba64e763dba7831f3fa09daba1e1,Nhà ở,"Nhà ngõ, hẻm","Nhà ngõ, hẻm",Nhà ở,Đã có sổ,Nội thất đầy đủ
+062a3b29ecc184e2596643bfdf94bc15,Đất,Đất thổ cư,null,Đất,Sổ chung,null
+266f09e73ba08c2441135dee0dd514a5,Chung cư,Chung cư,null,Căn hộ/Chung cư,HĐ mua bán,Nội thất đầy đủ
+915ca7303c46e7acc15eaa75e871cb5f,Đất,Đất nông nghiệp,null,Đất,Đã có sổ,null
+6643faa8348d948ef539bb7eda8b0c4e,Nhà ở,"Nhà ngõ, hẻm","Nhà ngõ, hẻm",Nhà ở,Đã có sổ,Bàn giao thô
+c949ea84a2ed2f943c46b9a556f4dcba,Nhà ở,"Nhà mặt phố, mặt tiền","Nhà mặt phố, mặt tiền",Nhà ở,Đã có sổ,null
+92fe3865b7b28a5689463f80b8095e9d,Nhà ở,"Nhà ngõ, hẻm","Nhà ngõ, hẻm",Nhà ở,Đã có sổ,null
+60b6ba65ba1306ce956a2b68171f54a1,Chung cư,Chung cư,null,Căn hộ/Chung cư,HĐ mua bán,null
+a7bd83bff28cfb99593fbb71329e7bc7,Chung cư,Chung cư,null,Căn hộ/Chung cư,null,Nội thất cao cấp
+863d63910c8118027f3560936ab69c39,Chung cư,Penthouse,null,Căn hộ/Chung cư,null,Nội thất cao cấp
+707fb16b0a7e9dd011f8f1cf78f13607,Nhà ở,Nhà phố liền kề,Nhà phố liền kề,Nhà ở,null,null
+76fd0693def949b1baf9f5efe6ff9483,Chung cư,Chung cư,null,Căn hộ/Chung cư,Đang chờ sổ,Nội thất cao cấp
+8103e07aaae463e01c8b61fce622324e,Chung cư,Chung cư,null,Căn hộ/Chung cư,Sổ hồng riêng,Nội thất đầy đủ
+2536dd3bd3382d4fd7e49b805f16f5de,Chung cư,Chung cư,null,Căn hộ/Chung cư,Sổ hồng riêng,Hoàn thiện cơ bản
+a832b2511480f9b7d9a5e6648218ad25,Nhà ở,Nhà phố liền kề,Nhà phố liền kề,Nhà ở,Đã có sổ,Hoàn thiện cơ bản
+1bfb9dbf33ece8c6a89501190afd59a8,Chung cư,Chung cư,null,Căn hộ/Chung cư,Sổ hồng riêng,null
+0c2a25bc63fc4fa1b5a79c15cc56c36e,Nhà ở,"Nhà ngõ, hẻm","Nhà ngõ, hẻm",Nhà ở,Sổ chung,Hoàn thiện cơ bản
+a257827201ceedf80b267031c9d41cc3,Chung cư,Căn hộ dịch vụ,null,Căn hộ/Chung cư,Sổ hồng riêng,null
+0e534a38d7a3842760a516ce7bdec5b5,Nhà ở,"Nhà mặt phố, mặt tiền","Nhà mặt phố, mặt tiền",Nhà ở,Đã có sổ,Nội thất cao cấp
+a77eeb998798c76ca87ba474ea6d88b6,Chung cư,Nhà ở xã hội,null,Căn hộ/Chung cư,Đang chờ sổ,Hoàn thiện cơ bản
+b56144761c4d26a7adfa62a6e0369607,Đất,Đất nền dự án,null,Đất,Đã có sổ,null
+730b35a7eb783c8efd1848e0e0d812d4,Nhà ở,"Nhà mặt phố, mặt tiền","Nhà mặt phố, mặt tiền",Nhà ở,Đã có sổ,Hoàn thiện cơ bản
+3406b8ae6fa8ae8f8212fbe7b6dbc411,Đất,Đất công nghiệp,null,Đất,Đã có sổ,null
+9a49621eeed0f334749f2fa6aa677df5,Nhà ở,"Nhà ngõ, hẻm","Nhà ngõ, hẻm",Nhà ở,null,null
+5b4e44bbef9a7aaec8d032eb1e7ddb55,Nhà ở,Nhà biệt thự,Nhà biệt thự,Nhà ở,Đã có sổ,Nội thất cao cấp
+24bf6a18088b375b8b21be9346a715f6,Chung cư,Officetel,null,Căn hộ/Chung cư,null,Nội thất đầy đủ
+b0e5f8d41e7aac918e29fc0a59eb702b,Chung cư,Căn hộ dịch vụ,null,Căn hộ/Chung cư,Sổ hồng riêng,Hoàn thiện cơ bản
+e0d3cf02bf889901412022e9e11bcd3d,Chung cư,Chung cư,null,Căn hộ/Chung cư,HĐ mua bán,Nội thất cao cấp
+4063657faa9ef8592bce3fd383685df0,Chung cư,Chung cư,null,Căn hộ/Chung cư,HĐ đặt cọc,Hoàn thiện cơ bản
+fd17cb53b240afbfc172d783eae7cb4a,Chung cư,Nhà ở xã hội,null,Căn hộ/Chung cư,Sổ hồng riêng,Nội thất đầy đủ
+feb99e4801871cae4f2e2740b245e205,Nhà ở,"Nhà ngõ, hẻm","Nhà ngõ, hẻm",Nhà ở,Đã có sổ,Hoàn thiện cơ bản
+cb2a39704505a9d5d199bd43abdb2b90,Chung cư,Chung cư,null,Căn hộ/Chung cư,Sổ hồng riêng,Nội thất cao cấp
+c3d96ed4c228e739b27aa79201ef3452,Đất,Đất nông nghiệp,null,Đất,null,null
+6cf133c676f6c0db9a95e5d56d304b55,Nhà ở,"Nhà mặt phố, mặt tiền","Nhà mặt phố, mặt tiền",Nhà ở,null,Nội thất cao cấp
+cac2231d6c3c4be74366831bff212c97,Nhà ở,Nhà phố liền kề,Nhà phố liền kề,Nhà ở,Đang chờ sổ,Nội thất đầy đủ
+0e57203cf784c6ec0443b2541b00ed1c,Chung cư,Căn hộ dịch vụ,null,Căn hộ/Chung cư,Sổ hồng riêng,Nội thất đầy đủ
+7dbacd747b2a285377bf41ddcfbe6317,Chung cư,"Tập thể, cư xá",null,Căn hộ/Chung cư,Sổ hồng riêng,Hoàn thiện cơ bản
+c6ee2f95fe47d7fae78241f16fc30f34,Chung cư,Chung cư,null,Căn hộ/Chung cư,null,Nội thất đầy đủ
+dac2663df96a7248e173d551a9eadf9e,Nhà ở,"Nhà mặt phố, mặt tiền","Nhà mặt phố, mặt tiền",Nhà ở,null,null
+4c549f071a66622cb9ffb8f318348a8a,Nhà ở,Nhà biệt thự,Nhà biệt thự,Nhà ở,null,null
+33e2d9fb869b8ba7b96c92d15bec5527,Đất,Đất công nghiệp,null,Đất,null,null
+83a765c5b56691145dce2d71ca76f714,Chung cư,Duplex,null,Căn hộ/Chung cư,HĐ mua bán,Hoàn thiện cơ bản
+00016b17a1acf9e72c97b07ef1aea5d6,Đất,Đất nền dự án,null,Đất,null,null
+45a449f3451ca3e7dc08b7679f3bb705,Chung cư,Penthouse,null,Căn hộ/Chung cư,Sổ hồng riêng,Nội thất cao cấp
+80f78447b54d50824907611854d7719c,Chung cư,Chung cư,null,Căn hộ/Chung cư,null,null
+c51db2e81cdeae2dfa4b908e3b345834,Nhà ở,"Nhà ngõ, hẻm","Nhà ngõ, hẻm",Nhà ở,Đã có sổ,Nội thất cao cấp
