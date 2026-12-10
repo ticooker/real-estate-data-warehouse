@@ -1,0 +1,12 @@
+real_estate_dwh:
+  target: ci
+  outputs:
+    ci:
+      type: postgres
+      host: "{{ env_var('DBT_HOST') }}"
+      user: "{{ env_var('CI_DBT_USER') }}"
+      password: "{{ env_var('CI_DBT_PASSWORD') }}"
+      port: 6543
+      dbname: postgres
+      schema: ci
+      threads: 4
