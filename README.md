@@ -42,7 +42,7 @@ Ngoài ra có 3 mart tổng hợp (`mart_price_by_district`, `mart_listing_by_ty
 
 ## Quy trình tự động
 
-Workflow `.github/workflows/daily_pipeline.yml` chạy lúc 18:00 giờ Việt Nam mỗi ngày (cron `0 11 * * *` UTC) và có thể chạy tay (`workflow_dispatch`):
+Workflow `.github/workflows/daily_pipeline.yml` chạy theo lịch lúc 10:23 giờ Việt Nam mỗi ngày (cron `23 3 * * *` UTC) và có thể chạy tay (`workflow_dispatch`). Thời điểm chạy thực tế có thể trễ, do GitHub kích hoạt lịch muộn hoặc máy runner chưa bật. Các bước thực hiện:
 
 1. **Extract** (`extract/script_extract.py`): cào tin đăng, ghi file `raw_listings_YYYY-MM-DD.parquet` và tải lên Supabase Storage.
 2. **Load** (`load/script_load.py`): tải file Parquet mới nhất, làm sạch (bỏ trùng `list_id`, giữ tin có giá và diện tích hợp lệ) và nạp vào `staging.listings`.
@@ -58,10 +58,22 @@ Workflow `.github/workflows/daily_pipeline.yml` chạy lúc 18:00 giờ Việt N
 
 GitHub Secrets cần có: `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `DATABASE_URL`, `DBT_HOST`, `DBT_USER`, `DBT_PASSWORD`.
 
+## Tích hợp liên tục (CI)
+
+Workflow `.github/workflows/ci.yml` chạy khi có Pull Request hoặc khi kích hoạt tay, trên runner `ubuntu-latest`:
+
+- `python-checks`: biên dịch mã Python, chạy unit test bằng pytest và quét chuỗi nhạy cảm.
+- `dbt-build`: chạy `dbt build` trên schema `ci` (bỏ qua snapshot) và kiểm tra số dòng của `ci.fact_listings`.
+
+CI cần các GitHub Secrets `DBT_HOST`, `CI_DBT_USER`, `CI_DBT_PASSWORD`. Tài khoản CI phải đọc được `staging.listings` và ghi được vào schema `ci`.
+
 ## Cấu trúc thư mục
 
 ```
 .github/workflows/daily_pipeline.yml   Pipeline hằng ngày
+.github/workflows/ci.yml               Kiểm tra mã nguồn khi có Pull Request
+.github/dbt/profiles.yml               Cấu hình dbt cho CI (schema ci)
+tests/                                 Unit test Python
 extract/script_extract.py              Thu thập dữ liệu, tải Parquet lên Storage
 load/script_load.py                    Làm sạch và nạp gia tăng vào staging
 ops/log_dbt_results.py                 Ghi kết quả dbt vào ops.etl_run_log
@@ -106,6 +118,13 @@ Yêu cầu: Python 3.12, một project Supabase và quyền truy cập nhatot.co
    ```
 
 Luôn chạy `dbt run` ngay trước `dbt test`, vì test đọc các bảng đã dựng sẵn.
+
+6. **Unit test (không bắt buộc)**
+
+   ```bash
+   pip install pytest
+   pytest -q tests
+   ```
 
 ## Dữ liệu mẫu
 
